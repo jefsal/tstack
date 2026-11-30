@@ -39,6 +39,10 @@ Write the comment itself in a direct style:
 - Keep it concise and avoid filler, canned thanks, or status narration.
 - Distinguish verified facts from judgment.
 
+Follow the Comments rules in the `mockingbird` skill for the reply text, and
+its Code rules for any code you suggest. The attribution note keeps the exact
+format above.
+
 Preview the final Markdown before posting so quoting and blank lines render as
 shown. After posting, verify that GitHub returned the comment or review URL.
 Resolve a review thread only after its response was posted successfully.

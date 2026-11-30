@@ -27,8 +27,8 @@ Some skills call others. Install the ones they need too:
 - `full-stop` uses `full-send`.
 - `takeover` uses `modernize`, `file-pr`, `babysit-pr`, and `leaving-pr-comments`.
 - `file-pr`, `babysit-pr`, and `modernize` use `leaving-pr-comments`.
-- `full-send`, `sol-loop`, `council`, `babysit-pr`, `takeover`, and `modernize`
-  use `mockingbird`.
+- `full-send`, `sol-loop`, `council`, `babysit-pr`, `takeover`, `modernize`,
+  and `leaving-pr-comments` use `mockingbird`.
 - `walter-white` uses `mockingbird`, and ships with `full-send` or `full-stop`.
 
 ## Install
