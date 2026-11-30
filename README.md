@@ -19,6 +19,7 @@ not.
 | `modernize` | "modernize" | Rebases an old PR and decides if it should still exist. |
 | `leaving-pr-comments` | (automatic) | Formats comments that an agent posts on your behalf. |
 | `mockingbird` | (automatic) | My code and comment style. The skills that write or review code follow it. |
+| `walter-white` | "walter white" | Cooks up a throwaway lab page with many variants side by side, then ships the pick. |
 
 Some skills call others. Install the ones they need too:
 
@@ -28,6 +29,7 @@ Some skills call others. Install the ones they need too:
 - `file-pr`, `babysit-pr`, and `modernize` use `leaving-pr-comments`.
 - `full-send`, `sol-loop`, `council`, `babysit-pr`, `takeover`, and `modernize`
   use `mockingbird`.
+- `walter-white` uses `mockingbird`, and ships with `full-send` or `full-stop`.
 
 ## Install
 

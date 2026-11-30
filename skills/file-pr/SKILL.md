@@ -33,6 +33,36 @@ GOOD
 
 > ✅ My "new worktree" default was ignored when starting new threads on existing worktrees. Super unintuitive. Now your preferences always apply.
 
+## Screenshots for UI changes
+
+Any PR that changes what someone sees (layout, styles, copy, animation, a new page
+or component) must include relevant screenshots in the description. This is not
+optional, even for small visual tweaks. Show the states a reviewer needs to judge
+the change: after, and before when the difference matters; key viewport widths
+(desktop and phone) when layout changes; and the scrolled or interactive state
+when that's what changed. Take them yourself from the running page (headless
+Chrome or the app), never mocked, and look at each one before attaching it. Put
+them under a short `## Screenshots` heading with a one-line caption each.
+
+GitHub has no API for attaching images to a PR body, so host them on an orphan
+`pr-screenshots` branch in the same repo, one folder per PR, so they never touch
+the base branch. They render for anyone with repo access, private repos included:
+
+```bash
+# in a scratch clone or worktree, not the PR branch
+git fetch origin pr-screenshots && git switch pr-screenshots \
+  || git switch --orphan pr-screenshots
+mkdir -p <pr-number> && cp <files>.png <pr-number>/
+git add <pr-number> && git commit -m "screenshots for #<pr-number>"
+git push origin pr-screenshots
+```
+
+Reference each image as
+`![caption](https://github.com/<owner>/<repo>/blob/pr-screenshots/<pr-number>/<file>.png?raw=true)`.
+Open the PR first to get its number, then edit the body with
+`gh pr edit <n> --body-file <file>`. Keep screenshots small (crop to the
+relevant area; 2x only when detail matters) and free of private data.
+
 End the description with the public model name and harness that made the
 changes, for example `Created with <model> in <harness>.` Include subagent
 models that wrote part of the change. Use the model name the harness reports.

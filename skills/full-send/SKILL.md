@@ -76,8 +76,10 @@ reproduction, a screenshot. Use the most direct proof the change allows:
 - Add one focused test that fails without the fix, when the behavior has none
   and the repo has a test setup.
 - For UI and runtime behavior, run the app and look at the change. Green mocked
-  tests do not prove that the user experience works. Attach screenshots to the
-  PR when they help and you have a way to upload them.
+  tests do not prove that the user experience works. UI changes always get
+  relevant screenshots in the PR description, as the `file-pr` skill describes
+  (hosted on the `pr-screenshots` branch). Refresh them when a later fix changes
+  what the UI looks like.
 
 When you cannot find a way to prove a change, you do not have full confidence.
 Ask the user.
@@ -87,6 +89,7 @@ Ask the user.
 Full confidence means all of these are true on the latest commit:
 
 - Your proof covers every change in the diff.
+- UI changes have current screenshots in the PR description.
 - Required checks are green.
 - Review bots have finished, and each finding is fixed or dismissed with a
   written reason.
