@@ -18,6 +18,7 @@ not.
 | `babysit-pr` | "babysit" | Watches a PR through CI and review bots, and fixes the real findings. |
 | `modernize` | "modernize" | Rebases an old PR and decides if it should still exist. |
 | `leaving-pr-comments` | (automatic) | Formats comments that an agent posts on your behalf. |
+| `mockingbird` | (automatic) | My code and comment style. The skills that write or review code follow it. |
 
 Some skills call others. Install the ones they need too:
 
@@ -25,6 +26,8 @@ Some skills call others. Install the ones they need too:
 - `full-stop` uses `full-send`.
 - `takeover` uses `modernize`, `file-pr`, `babysit-pr`, and `leaving-pr-comments`.
 - `file-pr`, `babysit-pr`, and `modernize` use `leaving-pr-comments`.
+- `full-send`, `sol-loop`, `council`, `babysit-pr`, `takeover`, and `modernize`
+  use `mockingbird`.
 
 ## Install
 

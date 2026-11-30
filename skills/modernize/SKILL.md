@@ -78,6 +78,8 @@ For a `MODERNIZE` disposition:
 3. Resolve each conflict according to the PR's current intent and the base
    branch's newer invariants. If a conflict reveals a product or architecture
    disagreement, stop and reconsider the disposition instead of guessing.
+   Code you write to resolve a conflict follows the `mockingbird` skill. Do not
+   restyle the PR's existing code.
 4. Compare the pre-rebase and post-rebase commit series with `git range-diff`
    and inspect the final diff. Confirm that no intentional behavior disappeared
    and no already-landed behavior was reintroduced.

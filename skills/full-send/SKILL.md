@@ -45,6 +45,9 @@ one appears.
 1. **Finish the change.** Complete the goal from the user's request with the
    smallest change that works. Fix the case that happened, not every case
    that could. If you are on the default branch, create a branch first.
+   Follow the `mockingbird` skill for code and comments, here and in every
+   later fix. Its Process rules (small steps, no commits or pushes) yield to
+   the grant above.
 2. **Prove it.** Get proof for every change you made. See "Proof".
 3. **Get feedback.** Use the `sol-loop` skill to verify changes.
 4. **File the PR** with the `file-pr` skill. Rebase onto the latest default

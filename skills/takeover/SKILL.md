@@ -27,8 +27,9 @@ attribution is not a substitute for contributor credit.
 Use `modernize` to update the continuation against its intended base and
 current architecture. Rework what is necessary to finish the same goal, not
 unrelated features. Simplify the implementation without dropping intended
-behavior or surfaces. Recheck the source PR too: it may have improved while
-you were working.
+behavior or surfaces. Code and comments you write follow the `mockingbird`
+skill. Do not restyle the original contributors' code or comments. Recheck
+the source PR too: it may have improved while you were working.
 
 Independently verify the original failure and realistic workflows, following
 repository guidance and permissions. Green mocked tests do not prove the user

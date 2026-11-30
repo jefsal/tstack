@@ -22,8 +22,12 @@ the harness's subagent tools. If you cannot reach three providers, or a named
 member is unavailable, report it instead of substituting.
 
 Give each delegate the request and relevant context. For review or feedback,
-keep their work read-only. Collect their responses and summarize the useful
-findings, disagreements, and recommended next steps.
+keep their work read-only. For a code review, ask them to flag changed lines
+that break the Comments or Code rules in the mockingbird skill
+(~/.claude/skills/mockingbird/SKILL.md). Every fix you make follows the
+`mockingbird` skill; its Process rules yield to the user's request. Collect
+their responses and summarize the useful findings, disagreements, and
+recommended next steps.
 
 Do not wait idle. When a result arrives, check its findings against the code
 at once and decide what to fix while the other delegates run. Do not edit

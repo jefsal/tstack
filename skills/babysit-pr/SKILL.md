@@ -78,7 +78,8 @@ used up, the REST limit is separate and usually still has room. Use
 Only act on checks and comments newer than the latest push. Verify every bot
 finding against the source before changing code. Fix real findings and CI
 failures, distinguish repository failures from infrastructure flakes, and reply
-with a written reason when dismissing false positives.
+with a written reason when dismissing false positives. Fixes follow the
+`mockingbird` skill; its Process rules yield to the user's request.
 
 If the repo has `.macroscope/check-run-agents/*.md`, read those rules before you
 reply to a Macroscope finding. Its findings cite them.
