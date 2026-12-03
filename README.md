@@ -20,6 +20,7 @@ not.
 | `leaving-pr-comments` | (automatic) | Formats comments that an agent posts on your behalf. |
 | `mockingbird` | (automatic) | My code and comment style. The skills that write or review code follow it. |
 | `walter-white` | "walter white" | Cooks up a throwaway lab page with many variants side by side, then ships the pick. |
+| `red-annotate` | "red annotate" | Adds simple red callouts to images and recordings, with plain speed labels for sped-up footage. |
 
 Some skills call others. Install the ones they need too:
 
