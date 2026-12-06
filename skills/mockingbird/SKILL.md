@@ -6,7 +6,8 @@ description: My preferred code and comment style. Use whenever writing, editing,
 # Code style
 
 ## Comments
-- concise, minimal words, lowercase, no redundancy
+- concise, minimal words, no redundancy
+- lowercase for a fragment or single sentence; capitalize sentences when a comment has two or more
 - say why or non-obvious intent; never restate what the code says
 - prefer short inline comments, e.g. `// freeDirectory skips rootDir/cwdDir`, `// dirs: read info from "." (see rootDir.h)`
 - state a design rule once, in the header near the data it governs; elsewhere point to it with `(see file.h)`
@@ -31,6 +32,11 @@ Before:
 count++;
 ```
 After: no comment (code already says it).
+
+Two or more sentences: capitalize each one.
+```c
+// The read retries once on EAGAIN. A second failure means the device is gone.
+```
 
 Before:
 ```c
