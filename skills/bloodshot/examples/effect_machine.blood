@@ -1,0 +1,655 @@
+/// Effect Machine. A function is a machine; Effect labels every port before it is switched on.
+/// Stage coordinates: 960 x 540 points. Narration WAVs are read from target/effect_machine_audio/voice.
+namespace bloodshot.effect_machine
+
+priv const BG: ui.Color = ui.Color.srgb(13u8, 15u8, 20u8, 1.0)
+priv const BODY: ui.Color = ui.Color.srgb(34u8, 39u8, 49u8, 1.0)
+priv const PIPE: ui.Color = ui.Color.srgb(58u8, 65u8, 79u8, 1.0)
+priv const EDGE: ui.Color = ui.Color.srgb(104u8, 114u8, 133u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(146u8, 155u8, 172u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(240u8, 237u8, 228u8, 1.0)
+priv const GREEN: ui.Color = ui.Color.srgb(126u8, 214u8, 140u8, 1.0)
+priv const RED: ui.Color = ui.Color.srgb(255u8, 116u8, 102u8, 1.0)
+priv const GOLD: ui.Color = ui.Color.srgb(255u8, 194u8, 96u8, 1.0)
+priv const BLUE: ui.Color = ui.Color.srgb(122u8, 186u8, 255u8, 1.0)
+
+/// SF Mono advance (1266 / 2048 em): the pitch the glyphs are drawn at.
+priv const MONO_EM: f32 = 0.6182
+priv const LINES: u64 = 43
+
+priv fn ms(n: u64) -> u64 { bloodshot.ms(n) }
+
+// Machine at centre stage.
+priv const MX: f32 = 380.0
+priv const MY: f32 = 124.0
+priv const MW: f32 = 200.0
+priv const MH: f32 = 172.0
+priv const IN_Y: f32 = 210.0
+priv const OK_Y: f32 = 160.0
+priv const F1_Y: f32 = 214.0
+priv const F2_Y: f32 = 262.0
+priv const RUN: f32 = 130.0
+priv const TYPE_Y: f32 = 350.0
+priv const CODE_Y: f32 = 396.0
+
+pub struct Reel { pub at: Vec<u64>, pub end: u64, pub em: f32 }
+
+/// Film time `ms` after line `i` starts.
+priv fn Reel.cue(r: Reel, i: u64, ms: u64) -> u64 { r.at[i] + bloodshot.ms(ms) }
+
+/// Opacity of something shown from line `a` until just before line `b`.
+priv fn Reel.show(r: Reel, t: u64, a: u64, b: u64) -> f32 {
+    let on = bloodshot.ramp(t, r.at[a], bloodshot.ms(300))
+    let off = if b >= LINES { r.end } else { r.at[b] }
+    let gone = bloodshot.ramp(t, off - bloodshot.ms(300), bloodshot.ms(260))
+    bloodshot.smoother(on) * (1.0 - bloodshot.smoother(gone))
+}
+
+/// Eased arrival of one move, `ms` after line `i` starts.
+priv fn Reel.land(r: Reel, t: u64, i: u64, ms: u64) -> f32 {
+    bloodshot.curve_window(t, r.cue(i, ms), bloodshot.ms(620), bloodshot.Ease.QuartOut)
+}
+
+/// One monospace cell.
+priv fn Reel.cell(r: Reel, size: f32) -> f32 { r.em * size }
+
+priv fn Reel.wide(r: Reel, s: str, size: f32) -> f32 { s.len.to_f32() * r.cell(size) }
+
+priv fn mono(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, s: str, x: f32, y: f32, size: f32, ink: ui.Color) {
+    bloodshot.draw_text_spec(mut v, mut stage, key, s, bloodshot.TextSpec { x, y, size_pt: size, face: ui.FACE_MONO, ink })
+}
+
+priv fn sans(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, s: str, x: f32, y: f32, size: f32, ink: ui.Color) {
+    bloodshot.draw_text_spec(mut v, mut stage, key, s, bloodshot.TextSpec { x, y, size_pt: size, face: ui.FACE_SEMIBOLD, ink })
+}
+
+priv fn fade(c: ui.Color, a: f32) -> ui.Color { bloodshot.with_alpha(c, a) }
+
+/// Coloured monospace runs on one line, starting at `x`.
+priv fn runs(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, x: f32, y: f32, size: f32, a: f32, parts: [(str, ui.Color)]) {
+    let at = x
+    for i in 0..parts.len {
+        let (s, ink) = parts[i]
+        mono(mut v, mut stage, "$key$i", s, at, y, size, fade(ink, a))
+        at += r.wide(s, size)
+    }
+}
+
+/// The same, centred on `cx`.
+priv fn centred(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, cx: f32, y: f32, size: f32, a: f32, parts: [(str, ui.Color)]) {
+    let w: f32 = 0.0
+    for i in 0..parts.len { w += r.wide(parts[i].0, size) }
+    runs(r, mut v, mut stage, key, cx - w * 0.5, y, size, a, parts)
+}
+
+/// Runs whose third field is presence: a run at 0 takes no room, so the line closes over it.
+priv fn elastic(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, y: f32, size: f32, a: f32, parts: [(str, ui.Color, f32)]) {
+    let w: f32 = 0.0
+    for i in 0..parts.len { w += r.wide(parts[i].0, size) * parts[i].2 }
+    let at = 480.0 - w * 0.5
+    for i in 0..parts.len {
+        let (s, ink, p) = parts[i]
+        mono(mut v, mut stage, "$key$i", s, at, y, size, fade(ink, a * bloodshot.smoother(ui.clamp01((p - 0.35) * 1.6))))
+        at += r.wide(s, size) * p
+    }
+}
+
+/// A capsule carrying a value, centred on (x, y).
+priv fn packet(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, s: str, x: f32, y: f32, c: ui.Color, a: f32) {
+    if a < 0.01 { return }
+    let w = r.wide(s, 14.0) + 22.0
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: a })
+    let _ = bloodshot.draw_pill_spec(mut v, "${key}b", ui.Rect.new(x - w * 0.5, y - 13.0, w, 26.0), bloodshot.PillSpec { fill: c })
+    mono(mut v, mut stage, "${key}t", s, x - r.wide(s, 14.0) * 0.5, y - 8.6, 14.0, fade(BG, if a > 0.99 { 1.0 } else { 0.84 * a }))
+    stage.layer_end(v)
+}
+
+priv fn bar(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, c: ui.Color) {
+    if w < 0.5 || h < 0.5 || c.a < 0.01 { return }
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { fill: c, radius: 2.0 })
+}
+
+/// A right-hand exit: pipe grows from the wall by `p`, then its label plate appears.
+priv fn exit(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, y: f32, c: ui.Color, p: f32, a: f32, label: str, named: f32) {
+    let x = MX + MW
+    let a = a * bloodshot.smoother(p)
+    let tint = bloodshot.mix_color(PIPE, c, 0.55 * named)
+    bar(mut v, "${key}p", x, y - 6.0, RUN * p, 12.0, fade(tint, a))
+    if p > 0.05 { bar(mut v, "${key}c", x - 2.0, y - 12.0, 9.0, 24.0, fade(bloodshot.mix_color(EDGE, c, named), a)) }
+    let k = a * named * bloodshot.smoother(ui.clamp01((p - 0.4) * 1.7))
+    if k > 0.01 && label.len > 0 {
+        let w = r.wide(label, 15.0) + 24.0
+        let _ = bloodshot.draw_panel_spec(mut v, "${key}l", ui.Rect.new(x + RUN + 8.0, y - 15.0, w, 30.0),
+            bloodshot.PanelSpec { radius: 7.0, fill: fade(bloodshot.mix_color(BG, c, 0.035), k), border: fade(c, k), border_w: 1.2 })
+        mono(mut v, mut stage, "${key}t", label, x + RUN + 20.0, y - 9.2, 15.0, fade(c, k))
+    }
+}
+
+priv fn entry(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, p: f32, a: f32, label: str, named: f32) {
+    let a = a * bloodshot.smoother(p)
+    bar(mut v, "inp", MX - RUN * p, IN_Y - 6.0, RUN * p, 12.0, fade(PIPE, a))
+    if p > 0.05 { bar(mut v, "inc", MX - 7.0, IN_Y - 12.0, 9.0, 24.0, fade(EDGE, a)) }
+    if named * a > 0.01 && label.len > 0 {
+        let w = r.wide(label, 15.0) + 24.0
+        let x = MX - RUN - 8.0 - w
+        let _ = bloodshot.draw_panel_spec(mut v, "inl", ui.Rect.new(x, IN_Y - 15.0, w, 30.0),
+            bloodshot.PanelSpec { radius: 7.0, fill: fade(bloodshot.mix_color(BG, BLUE, 0.035), a * named), border: fade(BLUE, a * named), border_w: 1.2 })
+        mono(mut v, mut stage, "int", label, x + 12.0, IN_Y - 9.2, 15.0, fade(BLUE, a * named))
+    }
+}
+
+@derive(Copy)
+priv struct Body { x: f32 = 380.0, y: f32 = 124.0, w: f32 = 200.0, h: f32 = 172.0, a: f32 = 1.0, solid: f32 = 1.0, power: f32 = 0.0, title: f32 = 1.0, note: f32 = 1.0 }
+
+/// The housing. `solid` 0 is a dashed blueprint, 1 is built. `power` lights the lamp and rim.
+priv fn body(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch, key: str, b: Body, title: str, note: str, note_ink: ui.Color) {
+    if b.a < 0.01 { return }
+    let rect = ui.Rect.new(b.x, b.y, b.w, b.h)
+    let metal = bloodshot.mix_color(BODY, ui.Color.srgb(66u8, 60u8, 48u8, 1.0), b.power)
+    let rim = bloodshot.mix_color(EDGE, GOLD, b.power)
+    let blue = ui.Color.srgb(18u8, 29u8, 48u8, 1.0)
+    let _ = bloodshot.draw_panel_spec(mut v, "${key}h", rect, bloodshot.PanelSpec {
+        radius: 18.0, fill: fade(bloodshot.mix_color(blue, metal, b.solid), b.a)
+        border: fade(rim, b.a * b.solid), border_w: 2.0
+    })
+    let ghost = b.a * (1.0 - b.solid)
+    if ghost > 0.01 {
+        let grid = ui.canvas.StrokeStyle { width: 0.8, ink: fade(BLUE, 0.16 * ghost) }
+        for i in 1..6 {
+            let gx = b.x + b.w * i.to_f32() / 6.0
+            sk.line(ui.canvas.Pt.new(gx, b.y + 4.0), ui.canvas.Pt.new(gx, b.y + b.h - 4.0), grid)
+        }
+        for i in 1..5 {
+            let gy = b.y + b.h * i.to_f32() / 5.0
+            sk.line(ui.canvas.Pt.new(b.x + 4.0, gy), ui.canvas.Pt.new(b.x + b.w - 4.0, gy), grid)
+        }
+        sk.round_rect(rect, 16.0, 0.0, 1.0, ui.canvas.StrokeStyle { width: 1.8, ink: fade(BLUE, ghost) })
+    }
+    let lamp = bloodshot.mix_color(PIPE, GOLD, b.power)
+    let _ = bloodshot.draw_pill_spec(mut v, "${key}lamp", ui.Rect.new(b.x + b.w - 28.0, b.y + 16.0, 11.0, 11.0), bloodshot.PillSpec { fill: fade(lamp, b.a * b.solid) })
+    let size: f32 = 22.0
+    mono(mut v, mut stage, "${key}n", title, b.x + b.w * 0.5 - r.wide(title, size) * 0.5, b.y + b.h * 0.5 - 15.0, size, fade(PAPER, b.a * b.title))
+    if note.len > 0 {
+        mono(mut v, mut stage, "${key}s", note, b.x + b.w * 0.5 - r.wide(note, 13.0) * 0.5, b.y + b.h * 0.5 + 18.0, 13.0, fade(note_ink, b.a * b.note))
+    }
+}
+
+/// One job: a value enters, the lamp lights, a value leaves at height `y`. Returns lamp power.
+priv fn job(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, t: u64, at: u64, take: str, give: str, c: ui.Color, y: f32, leak: bool) -> f32 {
+    if t < at || t > at + ms(3200) { return 0.0 }
+    let u = bloodshot.ramp(t, at, ms(650))
+    let in_a = bloodshot.ramp(t, at, ms(120)) * (1.0 - bloodshot.ramp(t, at + ms(540), ms(110)))
+    packet(r, mut v, mut stage, "${key}i", take, MX - RUN - 6.0 + (RUN + 4.0) * u * u, IN_Y, BLUE, in_a)
+    let go = at + ms(1150)
+    let w = bloodshot.curve_window(t, go, ms(900), bloodshot.Ease.QuadOut)
+    let fall = if leak { bloodshot.ramp(t, go + ms(350), ms(900)) } else { 0.0 }
+    let out_a = bloodshot.ramp(t, go, ms(120)) * (1.0 - bloodshot.ramp(t, go + ms(1000), ms(300)))
+    let half = r.wide(give, 14.0) * 0.5 + 11.0
+    packet(r, mut v, mut stage, "${key}o", give, MX + MW + half + (RUN - 2.0 * half + 4.0) * w, y + 78.0 * fall * fall, c, out_a)
+    bloodshot.ramp(t, at + ms(600), ms(160)) * (1.0 - bloodshot.ramp(t, at + ms(1500), ms(500)))
+}
+
+/// A dashed ring on the wall where an unmarked failure gets out.
+priv fn hole(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch, key: str, y: f32, a: f32) {
+    if a < 0.01 { return }
+    let x = MX + MW + 30.0
+    sk.arc(ui.canvas.Pt.new(x, y), 17.0, 0.0, 6.2831, ui.canvas.StrokeStyle { width: 1.8, ink: fade(RED, a) })
+    mono(mut v, mut stage, "${key}q", "?", x - 5.4, y - 11.0, 18.0, fade(RED, a))
+}
+
+priv fn tag(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, s: str, a: f32) {
+    sans(mut v, mut stage, key, s, 56.0, 40.0, 26.0, fade(PAPER, a))
+}
+
+priv fn story_one(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch) {
+    // Lines 0-9: one machine, three languages of labelling.
+    let a = r.show(t, 0, 10)
+    if a < 0.01 { return }
+    let grow = r.land(t, 0, 1300)
+    let give = r.land(t, 0, 2500)
+    let named = r.land(t, 1, 700)
+    let c_on = r.show(t, 6, 8)
+    let java = r.show(t, 8, 10)
+    let nf = r.land(t, 8, 1300)
+    let off = r.land(t, 8, 2500)
+    entry(r, mut v, mut stage, grow, a, "", 0.0)
+    exit(r, mut v, mut stage, "ok", OK_Y, GREEN, give, a, "User", if t < r.cue(6, 0) { r.land(t, 1, 2300) * r.show(t, 1, 6) } else { r.show(t, 8, 11) })
+    exit(r, mut v, mut stage, "oc", OK_Y, DIM, c_on, c_on, "int", c_on)
+    exit(r, mut v, mut stage, "nf", F1_Y, RED, nf, a, "NotFound", nf)
+    exit(r, mut v, mut stage, "of", F2_Y, RED, off, a, "Offline", off)
+    let p = job(r, mut v, mut stage, "j1", t, r.cue(1, 900), "7", "Ada", GREEN, OK_Y, false)
+        + job(r, mut v, mut stage, "j3", t, r.cue(3, 0), "8", "NotFound", RED, F1_Y, true)
+        + job(r, mut v, mut stage, "j4", t, r.cue(4, 200), "7", "Offline", RED, F2_Y, true)
+        + job(r, mut v, mut stage, "j6", t, r.cue(6, 1400), "7", "0", GREEN, OK_Y, false)
+        + job(r, mut v, mut stage, "j7", t, r.cue(6, 3300), "8", "-1", RED, OK_Y, false)
+        + job(r, mut v, mut stage, "j8", t, r.cue(9, 400), "8", "NotFound", RED, F1_Y, false)
+    let hidden = r.show(t, 5, 6) * bloodshot.ramp(t, r.cue(5, 3300), ms(400))
+    hole(mut v, mut stage, mut sk, "h1", F1_Y, hidden)
+    hole(mut v, mut stage, mut sk, "h2", F2_Y, hidden)
+    let arrive = bloodshot.ramp(t, r.at[0], ms(500))
+    body(r, mut v, mut stage, mut sk, "m", Body { a: a * arrive, power: ui.clamp01(p), title: bloodshot.smoother(named) }, "loadUser", "", DIM)
+
+    tag(mut v, mut stage, "tc", "C", c_on)
+    tag(mut v, mut stage, "tj", "Java", java)
+    centred(r, mut v, mut stage, "c1", 480.0, 372.0, 19.0, c_on, [("int", BLUE), (" load_user(", PAPER), ("int", BLUE), (" id, User *out);", PAPER)])
+    centred(r, mut v, mut stage, "c2", 480.0, 412.0, 19.0, r.show(t, 7, 8), [("load_user(7, &user);", PAPER), ("   // result ignored", DIM)])
+    centred(r, mut v, mut stage, "j1", 480.0, 372.0, 19.0, java, [("User loadUser(", PAPER), ("int", BLUE), (" id) ", PAPER), ("throws ", BLUE), ("NotFound", RED), (", ", PAPER), ("Offline", RED)])
+    let err = r.show(t, 9, 10)
+    centred(r, mut v, mut stage, "j2", 480.0, 416.0, 19.0, err, [("loadUser(7);", PAPER)])
+    centred(r, mut v, mut stage, "j3", 480.0, 448.0, 15.0, err * bloodshot.ramp(t, r.cue(9, 1300), ms(250)), [("error: unreported exception NotFound", RED)])
+}
+
+priv fn story_js(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch) {
+    let all = r.show(t, 10, 14)
+    if all < 0.01 { return }
+    tag(mut v, mut stage, "tjs", "JavaScript", all)
+    // Line 10: no labels at all.
+    let a = r.show(t, 10, 11)
+    if a > 0.01 {
+        entry(r, mut v, mut stage, 1.0, a, "", 0.0)
+        exit(r, mut v, mut stage, "ok", OK_Y, GREEN, 1.0, a, "", 0.0)
+        let p = job(r, mut v, mut stage, "jc", t, r.cue(10, 2700), "\"cat\"", "NaN", RED, OK_Y, false)
+        body(r, mut v, mut stage, mut sk, "m", Body { a, power: p }, "double", "", DIM)
+        centred(r, mut v, mut stage, "f", 480.0, 372.0, 19.0, a, [("function", BLUE), (" double(n) { ", PAPER), ("return", BLUE), (" n * 2 }", PAPER)])
+        centred(r, mut v, mut stage, "g", 480.0, 412.0, 15.0, a * bloodshot.ramp(t, r.cue(10, 4400), ms(300)), [("NaN = not a number", DIM)])
+    }
+    // Line 11: one thread, and what standing still would do to it.
+    let b = r.show(t, 11, 12)
+    if b > 0.01 {
+        bar(mut v, "rail", 170.0, 249.0, 620.0, 2.0, fade(EDGE, b))
+        mono(mut v, mut stage, "rl", "one thread", 170.0, 180.0, 16.0, fade(DIM, b))
+        let k = bloodshot.ramp(t, r.cue(11, 200), ms(1200))
+        let w = bloodshot.ramp(t, r.cue(11, 1900), ms(2200))
+        let _ = bloodshot.draw_panel_spec(mut v, "w1", ui.Rect.new(170.0, 226.0, 150.0 * k, 48.0), bloodshot.PanelSpec { radius: 6.0, fill: fade(BLUE, b * ui.clamp01(k * 10.0)) })
+        let _ = bloodshot.draw_panel_spec(mut v, "w2", ui.Rect.new(328.0, 226.0, 462.0 * w, 48.0), bloodshot.PanelSpec { radius: 6.0, fill: fade(bloodshot.mix_color(BG, RED, 0.04), b * ui.clamp01(w * 12.0)), border: fade(RED, b * ui.clamp01(w * 12.0)), border_w: 1.2 })
+        mono(mut v, mut stage, "w1t", "your code", 200.0, 240.0, 16.0, fade(BG, if b > 0.99 && t > r.cue(11, 1550) { 1.0 } else { 0.84 * b * bloodshot.ramp(t, r.cue(11, 1300), ms(250)) }))
+        mono(mut v, mut stage, "w2t", "waiting: everything is frozen", 418.0, 240.0, 16.0, fade(RED, if b > 0.99 && t > r.cue(11, 4100) { 1.0 } else { 0.84 * b * bloodshot.ramp(t, r.cue(11, 3800), ms(300)) }))
+    }
+    // Lines 12-13: the empty box comes out at once; the answer arrives later.
+    let c = r.show(t, 12, 14)
+    if c > 0.01 {
+        entry(r, mut v, mut stage, 1.0, c, "", 0.0)
+        exit(r, mut v, mut stage, "ok", OK_Y, GREEN, 1.0, c, "", 0.0)
+        let send = r.land(t, 12, 1500)
+        let full = r.land(t, 13, 2300)
+        let work = bloodshot.ramp(t, r.cue(12, 900), ms(200)) * (1.0 - bloodshot.ramp(t, r.cue(13, 2300), ms(400)))
+        let u = bloodshot.ramp(t, r.cue(12, 200), ms(650))
+        packet(r, mut v, mut stage, "p7", "7", MX - RUN - 6.0 + (RUN + 4.0) * u * u, IN_Y, BLUE, c * bloodshot.ramp(t, r.cue(12, 200), ms(100)) * (1.0 - bloodshot.ramp(t, r.cue(12, 740), ms(110))))
+        body(r, mut v, mut stage, mut sk, "m", Body { a: c, power: work * 0.8, note: work }, "loadUser", "working", GOLD)
+        let bx = 650.0 + 80.0 * send
+        let ink = bloodshot.mix_color(GOLD, GREEN, full)
+        let _ = bloodshot.draw_panel_spec(mut v, "box", ui.Rect.new(bx, 122.0, 120.0, 76.0), bloodshot.PanelSpec { radius: 9.0, fill: fade(bloodshot.mix_color(BG, ink, 0.03), c * send), border: fade(ink, c * send), border_w: 2.0 })
+        mono(mut v, mut stage, "bxl", "promise", bx + 60.0 - r.wide("promise", 15.0) * 0.5, 206.0, 15.0, fade(ink, c * send))
+        let drop = bloodshot.ramp(t, r.cue(13, 2300), ms(420))
+        packet(r, mut v, mut stage, "ada", "Ada", bx + 60.0, 78.0 + 82.0 * drop * drop, GREEN, c * bloodshot.ramp(t, r.cue(13, 2200), ms(120)))
+        centred(r, mut v, mut stage, "aw", 480.0, 384.0, 22.0, r.show(t, 13, 14), [("const", BLUE), (" user = ", PAPER), ("await", GOLD), (" loadUser(7)", PAPER)])
+        centred(r, mut v, mut stage, "aj", 480.0, 428.0, 15.0, r.show(t, 13, 14) * bloodshot.ramp(t, r.cue(13, 3600), ms(300)), [("Java's closest relative: CompletableFuture", DIM)])
+    }
+}
+
+priv fn story_ts(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch) {
+    let a = r.show(t, 14, 18)
+    if a < 0.01 { return }
+    tag(mut v, mut stage, "tts", "TypeScript", a)
+    let id = r.land(t, 15, 700)
+    let pr = r.land(t, 16, 1900)
+    entry(r, mut v, mut stage, 1.0, a, "id: number", id)
+    exit(r, mut v, mut stage, "ok", OK_Y, GREEN, 1.0, a, "Promise<User>", pr)
+    let p = job(r, mut v, mut stage, "l1", t, r.cue(17, 1000), "8", "NotFound", RED, F1_Y, true)
+        + job(r, mut v, mut stage, "l2", t, r.cue(17, 2500), "7", "Offline", RED, F2_Y, true)
+    let gone = bloodshot.ramp(t, r.cue(17, 5100), ms(400)) * a
+    hole(mut v, mut stage, mut sk, "h1", F1_Y, gone)
+    hole(mut v, mut stage, mut sk, "h2", F2_Y, gone)
+    body(r, mut v, mut stage, mut sk, "m", Body { a, power: ui.clamp01(p) }, "loadUser", "", DIM)
+    // Line 14: labels are checked, then erased.
+    let s = r.show(t, 14, 15)
+    if s > 0.01 {
+        let two = bloodshot.ramp(t, r.cue(14, 2300), ms(300))
+        let three = bloodshot.ramp(t, r.cue(14, 5000), ms(300))
+        mono(mut v, mut stage, "s1", "TypeScript", 210.0, 384.0, 19.0, fade(BLUE, s))
+        mono(mut v, mut stage, "s2", "check labels", 408.0, 384.0, 19.0, fade(GOLD, s * two))
+        mono(mut v, mut stage, "s3", "JavaScript", 630.0, 384.0, 19.0, fade(PAPER, s * three))
+        let st = ui.canvas.StrokeStyle { width: 1.6, ink: fade(EDGE, s * two) }
+        sk.line(ui.canvas.Pt.new(340.0, 396.0), ui.canvas.Pt.new(394.0, 396.0), st)
+        sk.arrow_head(ui.canvas.Pt.new(395.0, 396.0), 0.0, 8.0, 1.6, fade(EDGE, s * two), two)
+        sk.arrow_head(ui.canvas.Pt.new(617.0, 396.0), 0.0, 8.0, 1.6, fade(EDGE, s * three), three)
+        sk.line(ui.canvas.Pt.new(562.0, 396.0), ui.canvas.Pt.new(616.0, 396.0), ui.canvas.StrokeStyle { width: 1.6, ink: fade(EDGE, s * three) })
+    }
+    let sig = r.show(t, 15, 18)
+    elastic(r, mut v, mut stage, "sig", 384.0, 21.0, sig, [("function", BLUE, 1.0), (" loadUser(id", PAPER, 1.0), (": number", BLUE, id), (")", PAPER, 1.0), (": Promise<", BLUE, pr), ("User", GREEN, pr), (">", BLUE, pr)])
+}
+
+/// Lines 19-22: a running machine beside a blueprint; then the blueprint takes the stage.
+priv fn story_two_changes(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch) {
+    let ti = r.show(t, 18, 19)
+    if ti > 0.01 {
+        let st = bloodshot.TypeStyle.new(96.0, ui.FACE_SEMIBOLD, fade(PAPER, ti))
+        stage.type_line(mut v, "eff", "Effect", 480.0 - st.width("Effect") * 0.5, 180.0, st)
+        centred(r, mut v, mut stage, "lib", 480.0, 316.0, 19.0, ti * bloodshot.ramp(t, r.cue(18, 1500), ms(300)), [("a library for TypeScript", BLUE)])
+    }
+    let left = r.show(t, 19, 22)
+    if left > 0.01 {
+        let on = bloodshot.ramp(t, r.cue(19, 1400), ms(250))
+        body(r, mut v, mut stage, mut sk, "lm", Body { x: 150.0, y: 150.0, w: 200.0, h: 172.0, a: left, power: on, note: on }, "Promise", "already running", GOLD)
+        // A turning arc shows the work going on without us.
+        let ang = bloodshot.secs(t) * 2.4
+        sk.arc(ui.canvas.Pt.new(250.0, 196.0), 13.0, ang, ang + 4.2, ui.canvas.StrokeStyle { width: 2.4, ink: fade(GOLD, left * on) })
+    }
+    let copies = r.show(t, 21, 22) * bloodshot.ramp(t, r.cue(21, 3700), ms(300))
+    if copies > 0.01 {
+        let k = r.land(t, 21, 3700)
+        for i in 1..3 {
+            let d = i.to_f32() * 13.0 * k
+            sk.round_rect(ui.Rect.new(610.0 + d, 150.0 - d, 200.0, 172.0), 16.0, 0.0, 1.0, ui.canvas.StrokeStyle { width: 1.4, ink: fade(BLUE, copies * 0.6) })
+        }
+    }
+    let words = r.show(t, 21, 22)
+    mono(mut v, mut stage, "cant", "can't rewind", 250.0 - r.wide("can't rewind", 18.0) * 0.5, 350.0, 18.0, fade(DIM, words * bloodshot.ramp(t, r.cue(21, 1700), ms(300))))
+    mono(mut v, mut stage, "can", "change, combine, reuse", 710.0 - r.wide("change, combine, reuse", 18.0) * 0.5, 350.0, 18.0, fade(BLUE, words * bloodshot.ramp(t, r.cue(21, 4700), ms(300))))
+}
+
+/// Which parts of the type and the machine exist at `t`, from line 20 to the end of line 38.
+@derive(Copy)
+priv struct Ports { ok: f32, missing: f32, offline: f32, late: f32, needs: f32, never: f32 }
+
+priv fn Reel.ports(r: Reel, t: u64) -> Ports {
+    Ports {
+        ok: r.land(t, 23, 300)
+        missing: r.land(t, 24, 500) * (1.0 - r.land(t, 28, 5200))
+        offline: r.land(t, 24, 1000)
+        late: r.land(t, 31, 4700)
+        needs: r.land(t, 25, 700)
+        never: r.land(t, 38, 2900)
+    }
+}
+
+priv fn type_line(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, a: f32) {
+    let p = r.ports(t)
+    let size: f32 = 21.0
+    elastic(r, mut v, mut stage, "ty", TYPE_Y, size, a, [
+        ("Effect<", BLUE, 1.0), ("User", GREEN, 1.0), (", ", DIM, 1.0)
+        ("NotFound", RED, p.missing), (" | ", DIM, p.missing)
+        ("Offline", RED, 1.0), (" | ", DIM, p.late), ("TimeoutError", RED, p.late), (", ", DIM, 1.0)
+        ("Database", GOLD, 1.0 - p.never), ("never", GOLD, p.never), (">", BLUE, 1.0)
+    ])
+}
+
+
+priv fn story_effect(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch) {
+    let a = r.show(t, 20, 39)
+    if a < 0.01 { return }
+    let p = r.ports(t)
+    let home = bloodshot.curve_window(t, r.cue(22, 0), ms(900), bloodshot.Ease.CubicInOut)
+    let build = bloodshot.ease_window(t, r.cue(38, 4700), ms(500))
+    let x = 610.0 + (MX - 610.0) * home
+    let y = 150.0 + (MY - 150.0) * home
+
+    // Ports.
+    entry(r, mut v, mut stage, r.land(t, 22, 900), a, "", 0.0)
+    exit(r, mut v, mut stage, "ok", OK_Y, GREEN, p.ok, a, "User", p.ok)
+    exit(r, mut v, mut stage, "nf", F1_Y, RED, p.missing, a, "NotFound", p.missing)
+    exit(r, mut v, mut stage, "lt", F1_Y, RED, p.late, a, "TimeoutError", p.late)
+    let honest = r.show(t, 30, 31)
+    exit(r, mut v, mut stage, "of", F2_Y, RED, p.offline, a, "Offline", p.offline)
+    if honest > 0.01 {
+        sk.round_rect(ui.Rect.new(711.0, 240.0, 101.0, 44.0), 11.0, 0.0, r.land(t, 30, 1500), ui.canvas.StrokeStyle { width: 2.0, ink: fade(GOLD, honest) })
+    }
+
+    // The socket on top, and what is plugged into it.
+    let need = p.needs * a
+    bar(mut v, "sk1", 474.0, MY - 26.0 * p.needs, 12.0, 26.0 * p.needs, fade(bloodshot.mix_color(PIPE, GOLD, 0.55), need))
+    bar(mut v, "sk2", 466.0, MY - 7.0, 28.0, 9.0, fade(GOLD, need))
+    let real = bloodshot.curve_window(t, r.cue(36, 500), ms(850), bloodshot.Ease.CubicInOut)
+    let swap = bloodshot.curve_window(t, r.cue(37, 300), ms(850), bloodshot.Ease.CubicInOut)
+    let open_a = need * (1.0 - ui.clamp01(real * 4.0))
+    if open_a > 0.01 {
+        let pulse = r.show(t, 34, 36) * (0.5 + 0.5 * std.f32.sin(bloodshot.secs(t) * 3.0))
+        sk.round_rect(ui.Rect.new(404.0, 56.0, 152.0, 40.0), 9.0, 0.0, 1.0, ui.canvas.StrokeStyle { width: 1.6 + 1.2 * pulse, ink: fade(GOLD, open_a) })
+        mono(mut v, mut stage, "skn", "Database", 480.0 - r.wide("Database", 16.0) * 0.5, 66.0, 16.0, fade(GOLD, open_a))
+    }
+    plug(r, mut v, mut stage, "pr", "real database", 230.0 + 250.0 * real + 270.0 * swap, a * ui.clamp01(real * 3.0) * (1.0 - ui.clamp01(swap * 1.6)))
+    plug(r, mut v, mut stage, "pf", "fake database", 230.0 + 250.0 * swap, a * ui.clamp01((swap - 0.45) * 3.0))
+
+    // Handling NotFound: the red value turns green on its way to the good exit.
+    let g0 = r.cue(28, 1300)
+    if t > g0 && t < g0 + ms(3600) {
+        let out = bloodshot.curve_window(t, g0, ms(800), bloodshot.Ease.QuadOut)
+        let up = bloodshot.curve_window(t, g0 + ms(1500), ms(800), bloodshot.Ease.CubicInOut)
+        let ga = bloodshot.ramp(t, g0, ms(120)) * (1.0 - bloodshot.ramp(t, g0 + ms(3200), ms(300)))
+        let py = F1_Y + (OK_Y - F1_Y) * up
+        let turn = bloodshot.ramp(t, g0 + ms(1700), ms(400))
+        packet(r, mut v, mut stage, "gx", "NotFound", 626.0 + 24.0 * out, py, RED, ga * (1.0 - bloodshot.smoother(turn)))
+        packet(r, mut v, mut stage, "gy", "guest", 650.0, py, GREEN, ga * bloodshot.smoother(turn))
+    }
+
+    // Retry: Offline runs back round to the entrance, up to three times.
+    let loop_a = a * bloodshot.ramp(t, r.cue(29, 700), ms(300)) * (1.0 - bloodshot.ramp(t, r.at[34] - ms(300), ms(260)) * (1.0 - bloodshot.ramp(t, r.cue(38, 4500), ms(300))))
+    if loop_a > 0.01 { retry_loop(r, t, mut v, mut stage, mut sk, loop_a) }
+
+    // The time limit is a clock drawn round the whole machine.
+    let lim = r.show(t, 31, 34)
+    if lim > 0.01 {
+        let left = bloodshot.ramp(t, r.cue(31, 1500), ms(2200))
+        let clock = ui.Rect.new(MX - 11.0, MY - 11.0, MW + 22.0, MH + 22.0)
+        sk.round_rect(clock, 26.0, 0.0, 1.0, ui.canvas.StrokeStyle { width: 2.0, ink: fade(PIPE, lim) })
+        sk.round_rect(clock, 26.0, 0.0, left, ui.canvas.StrokeStyle { width: 3.0, ink: fade(bloodshot.mix_color(GOLD, RED, bloodshot.ramp(t, r.cue(31, 3600), ms(300))), lim) })
+        mono(mut v, mut stage, "2s", "2 seconds", 480.0 - r.wide("2 seconds", 15.0) * 0.5, 262.0, 15.0, fade(GOLD, r.show(t, 31, 32)))
+    }
+    // Below the name: not started, then interrupted, then cleaned up.
+    let early = r.show(t, 20, 22) * bloodshot.ramp(t, r.cue(20, 600), ms(300))
+    let halt = r.show(t, 32, 33) * bloodshot.ramp(t, r.cue(32, 1900), ms(200)) * (1.0 - bloodshot.ramp(t, r.cue(32, 3800), ms(200)))
+    let clean = r.show(t, 32, 33) * bloodshot.ramp(t, r.cue(32, 4100), ms(250))
+    let (note, note_ink, note_a) = if early > 0.0 { ("not started", BLUE, early) } else if halt > 0.0 { ("interrupted", RED, halt) } else { ("cleaned up", GREEN, clean) }
+    let rename = bloodshot.ramp(t, r.cue(22, 0), ms(800))
+
+    let jp = job(r, mut v, mut stage, "fin", t, r.cue(38, 5300), "7", "Ada", GREEN, OK_Y, false)
+    body(r, mut v, mut stage, mut sk, "bp", Body { x, y, a, solid: build, power: ui.clamp01(jp + 0.25 * build), title: (2.0 * rename - 1.0).abs(), note: note_a },
+        if rename < 0.5 { "Effect" } else { "loadUser" }, note, note_ink)
+
+    // The same facts as a type.
+    type_line(r, t, mut v, mut stage, r.show(t, 26, 39))
+    let names = r.show(t, 26, 27)
+    let nx = 480.0 - r.wide("Effect<User, NotFound | Offline, Database>", 21.0) * 0.5
+    let k = r.cell(21.0)
+    slot(r, mut v, mut stage, "n1", "success", nx + 7.0 * k, 4.0 * k, GREEN, names * bloodshot.ramp(t, r.cue(26, 2100), ms(250)))
+    slot(r, mut v, mut stage, "n2", "failure", nx + 13.0 * k, 18.0 * k, RED, names * bloodshot.ramp(t, r.cue(26, 2900), ms(250)))
+    slot(r, mut v, mut stage, "n3", "needs", nx + 33.0 * k, 8.0 * k, GOLD, names * bloodshot.ramp(t, r.cue(26, 3700), ms(250)))
+    centred(r, mut v, mut stage, "real", 480.0, 452.0, 14.0, names, [("in real files it's spelled Effect.Effect<...>", DIM)])
+
+    // And as three lines of code.
+    let code = r.show(t, 28, 34)
+    if code > 0.01 {
+        let cx: f32 = 212.0
+        let s: f32 = 16.0
+        let base = if t > r.cue(33, 0) { 1.0 - 0.6 * bloodshot.ramp(t, r.cue(33, 2600), ms(300)) } else { 1.0 }
+        runs(r, mut v, mut stage, "k0", cx, CODE_Y, s, code * base, [("loadUser(7)", PAPER), (".pipe(", BLUE)])
+        runs(r, mut v, mut stage, "k1", cx + 20.0, CODE_Y + 25.0, s, code * bloodshot.ramp(t, r.cue(28, 300), ms(250)), [("Effect.catchTag(", BLUE), ("\"NotFound\"", RED), (", () => Effect.succeed(", PAPER), ("guest", GREEN), (")),", PAPER)])
+        runs(r, mut v, mut stage, "k2", cx + 20.0, CODE_Y + 50.0, s, code * bloodshot.ramp(t, r.cue(29, 200), ms(250)), [("Effect.retry(", BLUE), ("{ times: 3 }", PAPER), ("),", BLUE)])
+        runs(r, mut v, mut stage, "k3", cx + 20.0, CODE_Y + 75.0, s, code * bloodshot.ramp(t, r.cue(31, 1300), ms(250)), [("Effect.timeout(", BLUE), ("\"2 seconds\"", GOLD), (")", BLUE)])
+        runs(r, mut v, mut stage, "k4", cx, CODE_Y + 50.0 + 25.0 * r.land(t, 29, 0) + 25.0 * r.land(t, 31, 1000), s, code * base, [(")", BLUE)])
+        let mark = r.show(t, 33, 34) * bloodshot.ramp(t, r.cue(33, 3700), ms(300))
+        bar(mut v, "mk", 216.0, CODE_Y + 25.0, 3.0, 70.0, fade(GOLD, mark))
+    }
+    let miss = r.show(t, 35, 36)
+    centred(r, mut v, mut stage, "rp", 480.0, 402.0, 18.0, miss, [("Effect.runPromise(", BLUE), ("program", PAPER), (")", BLUE)])
+    centred(r, mut v, mut stage, "re", 480.0, 436.0, 15.0, miss * bloodshot.ramp(t, r.cue(35, 1100), ms(250)), [("Type 'Database' is not assignable to type 'never'", RED)])
+    centred(r, mut v, mut stage, "gv", 480.0, 402.0, 18.0, r.show(t, 36, 37), [("Effect.provideService(", BLUE), ("Database", GOLD), (", real)", PAPER)])
+    centred(r, mut v, mut stage, "gw", 480.0, 402.0, 18.0, r.show(t, 37, 38), [("Effect.provideService(", BLUE), ("Database", GOLD), (", fake)", PAPER)])
+    centred(r, mut v, mut stage, "go", 480.0, 402.0, 18.0, r.show(t, 38, 39) * bloodshot.ramp(t, r.cue(38, 4100), ms(250)), [("Effect.runPromise(", BLUE), ("ready", GREEN), (")", BLUE)])
+}
+
+priv fn plug(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, s: str, cx: f32, a: f32) {
+    if a < 0.01 { return }
+    let _ = bloodshot.draw_panel_spec(mut v, "${key}b", ui.Rect.new(cx - 76.0, 56.0, 152.0, 40.0), bloodshot.PanelSpec { radius: 9.0, fill: fade(GOLD, a) })
+    mono(mut v, mut stage, "${key}t", s, cx - r.wide(s, 16.0) * 0.5, 66.0, 16.0, fade(BG, if a > 0.99 { 1.0 } else { 0.84 * a }))
+}
+
+priv fn slot(r: Reel, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, s: str, x: f32, w: f32, c: ui.Color, a: f32) {
+    bar(mut v, "${key}u", x, TYPE_Y + 33.0, w, 3.0, fade(c, a))
+    mono(mut v, mut stage, "${key}n", s, x + w * 0.5 - r.wide(s, 16.0) * 0.5, TYPE_Y + 44.0, 16.0, fade(c, a))
+}
+
+priv fn retry_loop(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch, a: f32) {
+    // Leaves the Offline pipe, passes under the machine, joins the entrance.
+    let o = ui.canvas.Pt.new(0.0, 0.0)
+    let pts: [ui.canvas.Pt; 4] = [o; 4]
+    pts[0] = ui.canvas.Pt.new(646.0, 270.0)
+    pts[1] = ui.canvas.Pt.new(646.0, 322.0)
+    pts[2] = ui.canvas.Pt.new(316.0, 322.0)
+    pts[3] = ui.canvas.Pt.new(316.0, 220.0)
+    let draw = r.land(t, 29, 700)
+    sk.path(pts, false, 12.0, 0.0, draw, ui.canvas.StrokeStyle { width: 2.0, ink: fade(GOLD, a * 0.5) })
+    let t0 = r.cue(29, 1300)
+    for i in 0..3 {
+        let u = bloodshot.ramp(t, t0 + bloodshot.ms(850 * i), bloodshot.ms(800))
+        if u > 0.0 && u < 1.0 {
+            let s0 = ui.clamp01(u * 1.15 - 0.15)
+            sk.path(pts, false, 12.0, s0, ui.clamp01(u * 1.15), ui.canvas.StrokeStyle { width: 4.0, ink: fade(GOLD, a) })
+        }
+    }
+    let n = if t < t0 { 0 } else { std.num.min<u64>((t - t0) / bloodshot.ms(850) + 1, 3) }
+    if n > 0 && t < r.cue(30, 0) { mono(mut v, mut stage, "rn", "retry $n of 3", 480.0 - r.wide("retry 1 of 3", 14.0) * 0.5, 302.0, 14.0, fade(GOLD, a * r.show(t, 29, 30) * bloodshot.ramp(t, t0, ms(250)))) }
+}
+
+priv fn story_end(r: Reel, t: u64, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, mut sk: bloodshot.Sketch) {
+    let c = r.show(t, 39, 40)
+    if c > 0.01 {
+        let x: f32 = 236.0
+        let y: f32 = 150.0
+        let s: f32 = 20.0
+        let mark = bloodshot.ramp(t, r.cue(39, 3000), ms(300))
+        let rest = 1.0 - 0.55 * mark
+        let star = bloodshot.mix_color(BLUE, GOLD, mark)
+        runs(r, mut v, mut stage, "e0", x, y, s, c * rest, [("const", BLUE), (" loadUser = (id: ", PAPER), ("number", BLUE), (") =>", PAPER)])
+        runs(r, mut v, mut stage, "e1", x, y + 34.0, s, c * rest, [("  Effect.gen(", BLUE), ("function*", BLUE), (" () {", PAPER)])
+        runs(r, mut v, mut stage, "e2", x, y + 68.0, s, c, [("    const", BLUE), (" db = ", PAPER), ("yield*", star), (" Database", PAPER)])
+        runs(r, mut v, mut stage, "e3", x, y + 102.0, s, c, [("    const", BLUE), (" user = ", PAPER), ("yield*", star), (" db.find(id)", PAPER)])
+        runs(r, mut v, mut stage, "e4", x, y + 136.0, s, c * rest, [("    return", BLUE), (" user", PAPER)])
+        runs(r, mut v, mut stage, "e5", x, y + 170.0, s, c * rest, [("  })", PAPER)])
+        centred(r, mut v, mut stage, "ey", 480.0, 402.0, 24.0, c * mark, [("yield*", GOLD), ("  reads as  ", DIM), ("await", GOLD)])
+    }
+    let d = r.show(t, 40, 42)
+    if d > 0.01 {
+        let one = bloodshot.ramp(t, r.cue(40, 4300), ms(300))
+        runs(r, mut v, mut stage, "d1", 270.0, 212.0, 24.0, d * one, [("small script", PAPER), ("           await", BLUE)])
+        runs(r, mut v, mut stage, "d2", 270.0, 280.0, 24.0, d * bloodshot.ramp(t, r.cue(41, 300), ms(300)), [("many ways to fail", PAPER), ("      Effect", GOLD)])
+        centred(r, mut v, mut stage, "d0", 480.0, 246.0, 24.0, r.show(t, 40, 41) * (1.0 - bloodshot.ramp(t, r.cue(40, 3900), ms(250))), [("lots to learn, and it spreads", PAPER)])
+    }
+    let z = r.show(t, 42, 43)
+    if z > 0.01 {
+        let on = bloodshot.ease_window(t, r.cue(42, 4700), ms(450))
+        let l1 = r.land(t, 42, 2500)
+        let l2 = r.land(t, 42, 2700)
+        let l3 = r.land(t, 42, 2900)
+        let l4 = r.land(t, 42, 3100)
+        entry(r, mut v, mut stage, 1.0, z, "id: number", l1)
+        exit(r, mut v, mut stage, "ok", OK_Y, GREEN, 1.0, z, "User", l2)
+        exit(r, mut v, mut stage, "nf", F1_Y, RED, 1.0, z, "NotFound", l3)
+        exit(r, mut v, mut stage, "of", F2_Y, RED, 1.0, z, "Offline", l3)
+        bar(mut v, "sk1", 474.0, MY - 28.0, 12.0, 28.0, fade(bloodshot.mix_color(PIPE, GOLD, 0.55 * l4), z))
+        plug(r, mut v, mut stage, "pz", "Database", 480.0, z * l4)
+        body(r, mut v, mut stage, mut sk, "m", Body { a: z, solid: on, power: on }, "loadUser", "", DIM)
+        centred(r, mut v, mut stage, "zz", 480.0, 392.0, 24.0, z * bloodshot.ramp(t, r.cue(42, 2500), ms(400)), [("label every port, then switch it on", PAPER)])
+    }
+}
+
+impl bloodshot.Painter for Reel {
+    fn draw(r: Reel, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root_st = v.style(ui.Style { bg: .Some(BG) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.apple_dark())
+            let sk = bloodshot.Sketch.new()
+            story_one(r, t, mut v, mut stage, mut sk)
+            story_js(r, t, mut v, mut stage, mut sk)
+            story_ts(r, t, mut v, mut stage, mut sk)
+            story_two_changes(r, t, mut v, mut stage, mut sk)
+            story_effect(r, t, mut v, mut stage, mut sk)
+            story_end(r, t, mut v, mut stage, mut sk)
+            stage.record_dropped(sk.dropped.to_u64())
+            v.canvas("ink", ui.Size { w: 960.0, h: 540.0 }, { mut c, _ => let _ = bloodshot.paint_sketch(sk, mut c) })
+        }
+    }
+}
+
+/// Silence after line `i`: a breath, longer where a chapter ends or a move must finish.
+priv fn rest_after(i: u64) -> u64 {
+    match i {
+        1 => 1000
+        2 => 700
+        3 => 1500
+        4 => 1500
+        5 => 1300
+        25 => 1200
+        9 => 1000
+        13 => 1000
+        17 => 1100
+        18 => 700
+        26 => 1500
+        28 => 700
+        33 => 1200
+        38 => 2700
+        39 => 1200
+        41 => 900
+        42 => 2200
+        _ => 480
+    }
+}
+
+pub fn effect_machine_scene() -> bloodshot.Scene<Reel> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let clips: Vec<audio.Buffer> = []
+    let at: Vec<u64> = []
+    let seq = bloodshot.Seq.new()
+    let now = bloodshot.ms(700)
+    for i in 0..LINES {
+        let n = if i < 10 { "0$i" } else { "$i" }
+        let clip = bloodshot.read_wav("target/effect_machine_audio/voice/v$n.wav")?
+        at.push(now)
+        seq.seek(now)
+        let _ = seq.beat("L$n")
+        now += clip.frames() * 1_000_000_000 / clip.sample_rate.to_u64() + bloodshot.ms(rest_after(i))
+        clips.push(move clip)
+    }
+    seq.seek(now)
+    let cam = bloodshot.CameraRig.build(mut seq.tl, 960.0, 540.0)
+    // Centre the machine while there is no code under it; rise to the full frame just before code.
+    // Pans only: a zoom would step the type through font sizes.
+    let shots: [(u64, u64, f32); 6] = [(0, 0, 212.0), (6, 1000, 270.0), (19, 200, 242.0), (22, 100, 196.0), (26, 1000, 270.0), (42, 100, 246.0)]
+    for i in 0..shots.len {
+        let (line, lead, cy) = shots[i]
+        let when = if line == 0 { 0 } else { at[line] - bloodshot.ms(lead) }
+        let _ = cam.pan(mut seq.tl, when, 480.0, cy, bloodshot.ms(900))
+    }
+    let r = Reel { at: move at, end: now, em: MONO_EM }
+
+    let mix = bloodshot.MixGraph.new(now, 48000u32)
+    for i in 0..LINES {
+        mix.add_voice(clips[i], r.at[i], 0, now, 0.0)
+    }
+    // One soft tick when a port opens or closes; a lower one when something fails or stops.
+    let hits: [(u64, u64, f64)] = [
+        (0, 1300, 330.0), (0, 2500, 392.0), (3, 1150, 196.0), (4, 1350, 185.0), (8, 1300, 294.0), (8, 2500, 330.0)
+        (10, 3850, 196.0), (12, 1500, 392.0), (13, 2700, 523.0), (15, 700, 440.0), (16, 1900, 494.0)
+        (23, 300, 523.0), (24, 500, 392.0), (24, 1000, 370.0), (25, 700, 440.0), (28, 5200, 587.0)
+        (31, 4700, 392.0), (32, 1900, 196.0), (36, 900, 494.0), (37, 700, 523.0), (38, 2900, 587.0), (38, 6450, 659.0), (42, 4700, 659.0)
+    ]
+    for i in 0..hits.len {
+        let (line, late, hz) = hits[i]
+        mix.foley.add_harmonic_tick(bloodshot.secs(r.cue(line, late)).to_f64(), hz, 0.15, -21.0)
+    }
+    let path = "target/effect_machine_audio/mix.wav"
+    bloodshot.write_wav_i16(path, mix.bounce_report().buffer)?
+    bloodshot.Scene<Reel> {
+        title: "Effect Machine", duration_ns: now, tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { shutter_samples: bloodshot.SubSamples(4u8), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: move r, camera: .Some(cam), auto_glide: true, audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(effect_machine_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Effect Machine: ${e.detail}"); 1u8 }
+        }
+    }
+}

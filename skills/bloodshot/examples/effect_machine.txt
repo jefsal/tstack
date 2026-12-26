@@ -1,0 +1,43 @@
+Picture a function as a machine. Something goes in, and something comes out.
+This one takes an I.D. number, and gives you back a user.
+Most days, it works.
+But the user might not exist.
+Or the network might be down.
+Nothing on the outside of the machine warned you. It has one marked exit, and two hidden ones.
+In C, everything leaves through the same exit. Zero means it worked. Minus one means it didn't.
+Checking which one you got is your job, and it's easy to forget.
+Java marks the failures. Throws Not Found. Throws Offline.
+Ignore a checked exception, and the code won't compile. Hold on to that idea. It comes back.
+Now, JavaScript. It has no type labels at all. Put the wrong thing in, and you only find out when it runs.
+It also runs your code on a single thread, so it can't stand still, waiting for a network.
+Instead, a slow function hands you a promise: an empty box, that will hold the answer later.
+And the word await means: pause this function until the box is full. The thread is free to do other work.
+TypeScript is JavaScript, with labels. A checker reads them before your program runs, and then they're erased.
+The label goes after a colon. This I.D. is a number.
+Angle brackets work like Java generics. This is a promise of a user.
+But look at what's missing. A promise can still fail, and its type doesn't say how. The failures are hidden again.
+That's the gap Effect fills. It's a library for TypeScript, and it changes two things.
+First. Calling a promise function switches the machine on. By the time you're holding the promise, it's already running.
+An effect is more like the blueprint. Nothing happens until you say run.
+Why does that matter? You can't rewind a machine that's already going. But a blueprint, you can change, or combine, or use again.
+Second. Every port on the blueprint gets a label.
+What comes out, when it works.
+Every way you expect it to fail.
+And what has to be plugged in, before it can run.
+In code, that's one type with three slots. Success. Failure. Needs.
+Now for the good part. Handle a problem, and its port closes.
+If the user is missing, use a guest instead. That failure becomes a success, and Not Found disappears from the type.
+If the network drops, follow the blueprint again, up to three more times.
+It could still fail after that, so Offline stays. The label is honest.
+And don't wait forever. Give everything so far two seconds. That's a new way to fail, so a new label appears.
+When time runs out, Effect doesn't just walk away. It interrupts the work, and runs the cleanup you attached.
+By hand, that's timers, flags, and try catch inside try catch. Here, it's three lines.
+One slot is left. The database.
+Leave it empty, and the code won't compile. It's the same nudge that Java gave you.
+So you plug one in. The real database, when you ship.
+Or a fake one, when you test. The machine doesn't change at all.
+Now nothing is missing. TypeScript's word for nothing is never. And so, you can run it.
+When you open real Effect code, it often looks like this. Read yield star as await, and it's just steps, from top to bottom.
+It isn't free. There's a lot to learn, and it tends to spread through your code. For a small script, plain await is fine.
+Reach for it when a program has many ways to fail, and has to survive them.
+So, a function is a machine. Effect asks you to label every port, before you switch it on.

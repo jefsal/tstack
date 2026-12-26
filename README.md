@@ -21,6 +21,7 @@ not.
 | `mockingbird` | (automatic) | My code and comment style. The skills that write or review code follow it. |
 | `walter-white` | "walter white" | Cooks up a throwaway lab page with many variants side by side, then ships the pick. |
 | `red-annotate` | "red annotate" | Adds simple red callouts to images and recordings, with plain speed labels for sped-up footage. |
+| `bloodshot` | "bloodshot" | Makes films in code with [Bloodshot](https://github.com/anomalyco/bloodshot), including narrated explainers. |
 
 Some skills call others. Install the ones they need too:
 
@@ -44,6 +45,7 @@ cp -R tstack/skills/* ~/.codex/skills/    # Codex
 
 - An authenticated [GitHub CLI](https://cli.github.com) (`gh`).
 - `python3` for `babysit-pr`'s `pr-wait` script.
+- `bloodshot` needs a Bloodshot checkout and `ffmpeg`. The skill has the setup steps.
 - `council` and `sol-loop` need subagents on other providers' models. T3 Code
   does this with `delegate_task`. Otherwise you need a harness that can run
   those models.
