@@ -26,6 +26,14 @@ Setup leaves any Blood in `~/.blood` alone. Do not upgrade that one for
 Bloodshot. On Linux, building films also needs the packages in
 `docs/setup.md`. Check for them before you promise a render.
 
+On Ubuntu 24.04, apt's clang (18) and FFmpeg (6) are too old. Use `clang-20`,
+and unpack FFmpeg 8.1 and wgpu-native 29 under `~/.local/opt`. Blood does not
+pass `CPATH` to clang, so point `BLOOD_CC` at a wrapper that adds the `-I`, `-L`
+and `-rpath` flags. If `~/.local/share/bloodshot/env.sh` exists, this is already
+done: source it before any `./scripts/bloodshot` command. A render near 1 fps
+means the GPU is not in use. Check that the user can open
+`/dev/dri/renderD128` (the `render` group).
+
 Global command: `brew install anomalyco/tap/bloodshot`, or
 `curl -fsSL https://anoma.ly/release/bloodshot/cli/stable/install | sh`.
 
